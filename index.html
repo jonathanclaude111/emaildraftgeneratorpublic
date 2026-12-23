@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="generator" content="mailsjablonen-automatisch">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-iQH/rVMVGGW28tflmoNX7uUebLMonPx2rSZCTCly4No=' 'sha256-QnXnatdBeqNXTUokeWrhM+Wp38YLNZRxxXTIH/E50tg=' 'sha256-laYRWhQydae1VzZUahrT2xfLVXhhrHFzgEAegcdvm5U=' 'sha256-SxCZZ4brafB94hq5SHF7gzLSFsrpVVQIXnt1PL5f/Yw='; style-src 'unsafe-inline'; img-src data: blob: https:; font-src data:; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-iQH/rVMVGGW28tflmoNX7uUebLMonPx2rSZCTCly4No=' 'sha256-QnXnatdBeqNXTUokeWrhM+Wp38YLNZRxxXTIH/E50tg=' 'sha256-laYRWhQydae1VzZUahrT2xfLVXhhrHFzgEAegcdvm5U=' 'sha256-YEnqSzMEv9zUZECtscc1kAxS+JWpUeox7Txhrga1jwM='; style-src 'unsafe-inline'; img-src data: blob: https:; font-src data:; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <!-- Beveiliging: geen verbindingen, geen externe code, en alleen deze exacte scripts (vingerafdruk/hash) mogen draaien. Elke wijziging aan de code vraagt nieuwe hashes. -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mailsjablonen</title>
@@ -145,6 +145,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
  </div>
  <div class="status" id="tekstinfo"></div>
  <button type="button" id="opslaan" data-t="opslaan" hidden>💾 Wijzigingen opslaan</button>
+ <button type="button" class="licht" id="opslaanAls" data-t="opslaanAls" hidden>📄 Opslaan als nieuw bestand</button>
  <button type="button" class="licht klein" id="tekstWeg" data-t="tekstWeg" hidden>🗑 Deze tekst verwijderen</button>
 </section>
 
@@ -259,6 +260,7 @@ const TEKST = {
   "tekstWegVraag": "Deze tekst verwijderen (alle talen)?",
   "tekstNiet": "Onthouden in deze browser lukt niet.",
   "opslaan": "💾 Wijzigingen opslaan",
+  "opslaanAls": "📄 Opslaan als nieuw bestand",
   "opgeslagen": "✅ Opgeslagen",
   "nietOpgeslagenVraag": "Je wijzigingen aan de tekst zijn nog niet opgeslagen. Nu opslaan?\n\nOK = opslaan\nAnnuleren = wijzigingen weggooien",
   "opgeslagenIn": "✅ Opgeslagen in {naam}",
@@ -339,6 +341,7 @@ const TEKST = {
   "tekstWegVraag": "Delete this text (all languages)?",
   "tekstNiet": "This browser cannot remember it.",
   "opslaan": "💾 Save changes",
+  "opslaanAls": "📄 Save as new file",
   "opgeslagen": "✅ Saved",
   "nietOpgeslagenVraag": "Your changes to the text have not been saved yet. Save them now?\n\nOK = save\nCancel = discard changes",
   "opgeslagenIn": "✅ Saved in {naam}",
@@ -419,6 +422,7 @@ const TEKST = {
   "tekstWegVraag": "Supprimer ce texte (toutes les langues) ?",
   "tekstNiet": "Ce navigateur ne peut pas le retenir.",
   "opslaan": "💾 Enregistrer les modifications",
+  "opslaanAls": "📄 Enregistrer comme nouveau fichier",
   "opgeslagen": "✅ Enregistré",
   "nietOpgeslagenVraag": "Vos modifications du texte ne sont pas encore enregistrées. Les enregistrer maintenant ?\n\nOK = enregistrer\nAnnuler = abandonner les modifications",
   "opgeslagenIn": "✅ Enregistré dans {naam}",
@@ -966,6 +970,7 @@ function syncKnoppen() {
     $("orig" + x).hidden = !((Object.hasOwn(concept, k) && !terug[k]) || versiesVan(r, x).length > (terug[k] || 0));
   });
   $("opslaan").hidden = !heeftWijzigingen();
+  $("opslaanAls").hidden = !heeftWijzigingen() || !("showSaveFilePicker" in window);   // andere browsers: Opslaan downloadt al een nieuw bestand
   $("tekstWeg").hidden = !isEigen(r);
 }
 function toonTekst(x) {
@@ -1080,19 +1085,34 @@ async function opslaanInBestand() {
   await dbDoe("readwrite", s => s.put(h, "formulier")).catch(err => console.warn("Formulier onthouden mislukt:", err));
   return { naam: h.name, d: nieuw };
 }
-/* Andere browsers: nieuw formulier downloaden met de teksten erin */
-function downloadFormulier() {
+/* Volledig formulier (deze pagina) met de huidige teksten + wijzigingen erin */
+function nieuwFormulier() {
   const d = pasToe(leesBlok(blokTekst(bestand)));   // kopie van de huidige teksten + wijzigingen
   const doc = new DOMParser().parseFromString(ORIGINEEL, "text/html");
   doc.getElementById("standaard").textContent = "\n" + blokTekst(d) + "\n";
-  download("mailsjablonen-automatisch.html", ["<!DOCTYPE html>\n" + doc.documentElement.outerHTML], "text/html");
+  return { d, html: "<!DOCTYPE html>\n" + doc.documentElement.outerHTML };
+}
+/* Andere browsers: nieuw formulier downloaden met de teksten erin */
+function downloadFormulier() {
+  const { d, html } = nieuwFormulier();
+  download("mailsjablonen-automatisch.html", [html], "text/html");
   return d;
 }
-$("opslaan").addEventListener("click", async () => {
-  const knop = $("opslaan"); knop.disabled = true;
+/* Opslaan als nieuw bestand: je kiest zelf naam en map; dat bestand wordt daarna het onthouden formulier */
+async function opslaanAlsNieuwBestand() {
+  const h = await window.showSaveFilePicker({ suggestedName: "mailsjablonen-automatisch.html", types: [{ description: "HTML", accept: { "text/html": [".html", ".htm"] } }] });
+  const { d, html } = nieuwFormulier();
+  const schrijver = await h.createWritable();
+  await schrijver.write(html);
+  await schrijver.close();
+  await dbDoe("readwrite", s => s.put(h, "formulier")).catch(err => console.warn("Formulier onthouden mislukt:", err));
+  return { naam: h.name, d };
+}
+async function opslaanKlik(alsNieuw) {
+  const knop = $(alsNieuw ? "opslaanAls" : "opslaan"); knop.disabled = true;
   try {
-    if ("showOpenFilePicker" in window) {
-      const { naam, d } = await opslaanInBestand();
+    if (alsNieuw || "showOpenFilePicker" in window) {
+      const { naam, d } = await (alsNieuw ? opslaanAlsNieuwBestand() : opslaanInBestand());
       bestand = d; wisWerk(); bewaarReserve(null);
       $("tekstinfo").innerHTML = `<span class="ok">${esc(T("opgeslagenIn", { naam }))}</span>`;
     } else {
@@ -1105,7 +1125,9 @@ $("opslaan").addEventListener("click", async () => {
     if (err.gebruiker) console.warn("Opslaan geweigerd:", err.message); else console.error("Opslaan mislukt:", err);
     $("tekstinfo").innerHTML = foutHtml([err.gebruiker ? err.message : T("schrijfFout", { fout: err.message })]);
   } finally { knop.disabled = false; vulRedenen(); toonTeksten(); }
-});
+}
+$("opslaan").addEventListener("click", () => opslaanKlik(false));
+$("opslaanAls").addEventListener("click", () => opslaanKlik(true));
 /* Pagina sluiten met niet-opgeslagen wijzigingen: de browser vraagt of je de pagina echt wilt verlaten */
 window.addEventListener("beforeunload", e => { if (heeftWijzigingen()) e.preventDefault(); });
 
